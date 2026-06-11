@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vigilant — Community Security Alerts</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css"/>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Share+Tech+Mono&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --red: #e8191a;
+      --red-dim: #a01010;
+      --red-glow: rgba(232,25,26,0.35);
+      --bg: #050505;
+      --bg2: #0d0d0d;
+      --bg3: #141414;
+      --border: rgba(232,25,26,0.18);
+      --text: #f0ece8;
+      --muted: #888;
+      --mono: 'Share Tech Mono', monospace;
+      --display: 'Bebas Neue', sans-serif;
+      --body: 'Inter', sans-serif;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--body);
+      overflow-x: hidden;
+    }
+
+    /* ── SCAN LINE OVERLAY ── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ── CURSOR ── */
+    *, *::before, *::after { cursor: crosshair; }
+    a, button { cursor: crosshair; }
+
+    /* ── NAV ── */
+    nav {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(5,5,5,0.85);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .nav-logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+    }
+    .nav-logo-img {
+      height: 36px;
+      width: 36px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 8px var(--red-glow));
+      transition: transform 0.4s ease, filter 0.4s ease;
+      transform-style: preserve-3d;
+    }
+    .nav-logo:hover .nav-logo-img {
+      transform: rotateY(25deg) rotateX(8deg) scale(1.15);
+      filter: drop-shadow(0 0 18px var(--red-glow)) brightness(1.2);
+    }
+    .nav-logo-text {
+      font-family: var(--display);
+      font-size: 26px;
+      letter-spacing: 0.08em;
+      color: var(--text);
+    }
+    .nav-links {
+      display: flex;
+      gap: 8px;
+      list-style: none;
+    }
+    .nav-links a {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 14px;
+      border: 1px solid transparent;
+      border-radius: 2px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      transition: all 0.2s;
+      position: relative;
+    }
+    .nav-links a:hover, .nav-links a.active {
+      color: var(--red);
+      border-color: var(--border);
+      background: rgba(232,25,26,0.06);
+    }
+    .nav-links a::before {
+      content: '//';
+      margin-right: 4px;
+      opacity: 0;
+      transition: opacity 0.2s;
+      color: var(--red);
+    }
+    .nav-links a:hover::before { opacity: 1; }
+    .nav-cta {
+      font-family: var(--mono);
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: transparent;
+      border: 1px solid var(--red);
+      color: var(--red);
+      padding: 8px 20px;
+      border-radius: 2px;
+      transition: all 0.25s;
+      position: relative;
+      overflow: hidden;
+    }
+    .nav-cta::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: var(--red);
+      transform: translateX(-101%);
+      transition: transform 0.25s ease;
+      z-index: -1;
+    }
+    .nav-cta:hover { color: #000; }
+    .nav-cta:hover::before { transform: translateX(0); }
+    .hamburger { display: none; flex-direction: column; gap: 5px; background: none; border: none; padding: 4px; }
+    .hamburger span { width: 22px; height: 1.5px; background: var(--text); transition: all 0.3s; }
+
+    /* ── HERO ── */
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+      padding: 80px 24px;
+    }
+    #vanta-bg { position: absolute; inset: 0; z-index: 0; }
+    .hero-content {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      max-width: 860px;
+    }
+
+    /* ── 3D LOGO ── */
+    .hero-logo-wrap {
+      display: inline-block;
+      margin-bottom: 40px;
+      perspective: 800px;
+    }
+    .hero-logo {
+      width: 120px;
+      height: 120px;
+      object-fit: contain;
+      filter: drop-shadow(0 0 24px var(--red-glow)) drop-shadow(0 0 60px rgba(232,25,26,0.2));
+      animation: logo-float 6s ease-in-out infinite, logo-spin3d 12s linear infinite;
+      transform-style: preserve-3d;
+    }
+    @keyframes logo-float {
+      0%, 100% { transform: translateY(0) rotateX(0deg) rotateY(0deg); }
+      25% { transform: translateY(-12px) rotateX(10deg) rotateY(15deg); }
+      50% { transform: translateY(-6px) rotateX(-5deg) rotateY(30deg); }
+      75% { transform: translateY(-14px) rotateX(8deg) rotateY(18deg); }
+    }
+    @keyframes logo-pulse {
+      0%, 100% { filter: drop-shadow(0 0 24px var(--red-glow)) drop-shadow(0 0 60px rgba(232,25,26,0.2)); }
+      50% { filter: drop-shadow(0 0 40px rgba(232,25,26,0.7)) drop-shadow(0 0 80px rgba(232,25,26,0.35)); }
+    }
+    .hero-logo { animation: logo-float 6s ease-in-out infinite, logo-pulse 3s ease-in-out infinite; }
+    .hero-logo-wrap:hover .hero-logo {
+      animation: none;
+      transform: rotateY(360deg) scale(1.1);
+      transition: transform 0.8s cubic-bezier(0.34,1.56,0.64,1);
+    }
+
+    /* ── HERO TEXT ── */
+    .hero-eyebrow {
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--red);
+      margin-bottom: 20px;
+      opacity: 0;
+      animation: fade-up 0.6s 0.2s forwards;
+    }
+    .hero-title {
+      font-family: var(--display);
+      font-size: clamp(64px, 10vw, 120px);
+      line-height: 0.92;
+      letter-spacing: 0.04em;
+      margin-bottom: 28px;
+      opacity: 0;
+      animation: fade-up 0.7s 0.4s forwards;
+    }
+    .hero-title .line-red { color: var(--red); text-shadow: 0 0 40px var(--red-glow); }
+    .hero-subtitle {
+      font-size: 16px;
+      line-height: 1.7;
+      color: var(--muted);
+      max-width: 540px;
+      margin: 0 auto 40px;
+      opacity: 0;
+      animation: fade-up 0.7s 0.6s forwards;
+    }
+    .hero-buttons {
+      display: flex;
+      gap: 16px;
+      justify-content: center;
+      flex-wrap: wrap;
+      opacity: 0;
+      animation: fade-up 0.7s 0.8s forwards;
+    }
+    .btn-primary {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: var(--red);
+      color: #000;
+      padding: 14px 32px;
+      border: none;
+      border-radius: 2px;
+      text-decoration: none;
+      font-weight: 600;
+      transition: all 0.25s;
+      box-shadow: 0 0 24px var(--red-glow);
+    }
+    .btn-primary:hover {
+      background: #ff2a2b;
+      box-shadow: 0 0 40px rgba(232,25,26,0.6);
+      transform: translateY(-2px);
+    }
+    .btn-secondary {
+      font-family: var(--mono);
+      font-size: 13px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: transparent;
+      color: var(--text);
+      padding: 14px 32px;
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 2px;
+      text-decoration: none;
+      transition: all 0.25s;
+    }
+    .btn-secondary:hover {
+      border-color: rgba(255,255,255,0.4);
+      background: rgba(255,255,255,0.04);
+      transform: translateY(-2px);
+    }
+
+    /* ── STAT BAR ── */
+    .stat-bar {
+      position: relative;
+      z-index: 2;
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      padding: 24px;
+    }
+    .stat-bar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1px;
+      background: var(--border);
+    }
+    .stat-item {
+      background: var(--bg2);
+      padding: 20px 32px;
+      text-align: center;
+    }
+    .stat-number {
+      font-family: var(--display);
+      font-size: 42px;
+      color: var(--red);
+      text-shadow: 0 0 20px var(--red-glow);
+      line-height: 1;
+    }
+    .stat-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* ── SECTION HEADERS ── */
+    .section { padding: 100px 24px; }
+    .section-inner { max-width: 1280px; margin: 0 auto; }
+    .section-tag {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--red);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-tag::before { content: ''; width: 32px; height: 1px; background: var(--red); display: block; }
+    .section-title {
+      font-family: var(--display);
+      font-size: clamp(36px, 5vw, 56px);
+      letter-spacing: 0.04em;
+      line-height: 1;
+      margin-bottom: 16px;
+    }
+    .section-subtitle {
+      font-size: 15px;
+      color: var(--muted);
+      max-width: 560px;
+      line-height: 1.7;
+    }
+
+    /* ── ALERTS SECTION ── */
+    .alerts-section { background: var(--bg); }
+    .alerts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+      gap: 1px;
+      background: var(--border);
+      margin-top: 56px;
+      border: 1px solid var(--border);
+    }
+    .alert-card {
+      background: var(--bg2);
+      padding: 0;
+      transition: background 0.2s;
+      position: relative;
+      overflow: hidden;
+    }
+    .alert-card::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--red-glow), transparent);
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+    .alert-card:hover { background: var(--bg3); }
+    .alert-card:hover::after { opacity: 1; }
+    .alert-card-header {
+      padding: 16px 20px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .alert-type-badge {
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 4px 10px;
+      border-radius: 2px;
+    }
+    .badge-red { background: rgba(232,25,26,0.15); color: var(--red); border: 1px solid rgba(232,25,26,0.3); }
+    .badge-yellow { background: rgba(234,179,8,0.12); color: #eab308; border: 1px solid rgba(234,179,8,0.3); }
+    .badge-orange { background: rgba(234,120,8,0.12); color: #ea7808; border: 1px solid rgba(234,120,8,0.3); }
+    .alert-time {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+    .alert-card-body { padding: 20px; }
+    .alert-description {
+      font-size: 14px;
+      line-height: 1.6;
+      color: #ccc;
+      margin-bottom: 16px;
+    }
+    .alert-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.08em;
+    }
+    .alert-location { display: flex; align-items: center; gap: 6px; }
+    .alert-location::before { content: '◈'; color: var(--red); font-size: 10px; }
+    .alert-reporter::before { content: '◉ '; color: var(--muted); }
+    .alerts-empty {
+      grid-column: 1/-1;
+      padding: 80px;
+      text-align: center;
+      font-family: var(--mono);
+      font-size: 13px;
+      color: var(--muted);
+      letter-spacing: 0.1em;
+    }
+    .alerts-empty::before { content: '[ NO ACTIVE ALERTS ]'; display: block; font-size: 11px; margin-bottom: 8px; color: var(--red); }
+
+    /* ── REPORT FORM ── */
+    .report-section { background: var(--bg2); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .report-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: start; margin-top: 56px; }
+    .report-info p { font-size: 15px; color: var(--muted); line-height: 1.8; margin-bottom: 32px; }
+    .report-step {
+      display: flex; gap: 16px; margin-bottom: 24px; align-items: flex-start;
+    }
+    .step-num {
+      font-family: var(--display); font-size: 32px; color: var(--red);
+      opacity: 0.4; line-height: 1; min-width: 32px;
+    }
+    .step-text { font-size: 14px; color: var(--muted); line-height: 1.6; }
+    .step-title { font-size: 14px; color: var(--text); margin-bottom: 4px; }
+    .report-form { display: flex; flex-direction: column; gap: 16px; }
+    .form-group { display: flex; flex-direction: column; gap: 6px; }
+    .form-label {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em;
+      text-transform: uppercase; color: var(--muted);
+    }
+    .form-input, .form-select, .form-textarea {
+      background: var(--bg);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: var(--text);
+      padding: 12px 16px;
+      font-family: var(--body);
+      font-size: 14px;
+      border-radius: 2px;
+      outline: none;
+      transition: border-color 0.2s;
+      width: 100%;
+    }
+    .form-input:focus, .form-select:focus, .form-textarea:focus {
+      border-color: var(--red);
+      box-shadow: 0 0 0 3px rgba(232,25,26,0.08);
+    }
+    .form-select { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23888' d='M6 8L1 3h10z'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+    .form-textarea { resize: vertical; min-height: 100px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .btn-submit {
+      font-family: var(--mono); font-size: 12px; letter-spacing: 0.15em;
+      text-transform: uppercase; background: var(--red); color: #000;
+      padding: 14px 24px; border: none; border-radius: 2px; font-weight: 700;
+      transition: all 0.25s; box-shadow: 0 0 20px var(--red-glow);
+      display: flex; align-items: center; gap: 8px; justify-content: center;
+    }
+    .btn-submit:hover { background: #ff2a2b; box-shadow: 0 0 36px rgba(232,25,26,0.55); transform: translateY(-1px); }
+    .btn-submit:disabled { opacity: 0.4; transform: none; }
+    .form-status {
+      font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em;
+      padding: 10px 14px; border-radius: 2px; display: none;
+    }
+    .form-status.success { background: rgba(16,185,129,0.1); color: #10b981; border: 1px solid rgba(16,185,129,0.25); display: block; }
+    .form-status.error { background: rgba(232,25,26,0.1); color: var(--red); border: 1px solid var(--border); display: block; }
+
+    /* ── FEATURES ── */
+    .features-section { background: var(--bg); }
+    .features-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 1px; background: var(--border);
+      border: 1px solid var(--border); margin-top: 56px;
+    }
+    .feature-card {
+      background: #111;
+      padding: 36px 32px;
+      border: 1px solid red;
+    }
+    .feature-card::before {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--red), transparent);
+      opacity: 0; transition: opacity 0.3s;
+    }
+    .feature-card:hover { background: var(--bg3); }
+    .feature-card:hover::before { opacity: 1; }
+    .feature-icon {
+      font-size: 28px; margin-bottom: 20px; display: block;
+      filter: drop-shadow(0 0 6px var(--red-glow));
+    }
+    .feature-num {
+      font-family: var(--display); font-size: 64px; position: absolute;
+      top: 16px; right: 24px; color: rgba(255,255,255,0.03); line-height: 1;
+    }
+    .feature-name {
+      font-size: 16px; font-weight: 600; margin-bottom: 12px;
+      letter-spacing: 0.01em;
+    }
+    .feature-desc { font-size: 13px; color: var(--muted); line-height: 1.7; }
+	
+	/* -- Map Section -- */
+	#crimeMap{
+        height:600px;
+        width:100%;
+        border:1px solid rgba(232,25,26,0.2);
+        margin-top:40px;
+   }
+   .about-content{
+       max-width:900px;
+       margin:auto;
+   }
+
+   .about-content p{
+       color:var(--muted);
+       line-height:2;
+       margin-bottom:20px;
+       font-size:15px;
+   }
+   
+   /* -- Contact section -- */
+   .contact-links{
+       display:flex;
+       gap:20px;
+       justify-content:center;
+       margin-top:30px;
+       flex-wrap:wrap;
+    }
+
+   .contact-btn{
+       padding:14px 22px;
+       border:1px solid var(--border);
+       color:var(--text);
+       text-decoration:none;
+       transition:0.3s;
+       background:var(--bg2);
+    }
+
+   .contact-btn:hover{
+       border-color:var(--red);
+       box-shadow:0 0 15px var(--red-glow);
+       transform:translateY(-2px);
+    }
+
+    /* ── CTA BANNER ── */
+    .cta-section {
+      background: var(--bg2);
+      border-top: 1px solid var(--border);
+      padding: 80px 24px;
+      position: relative; overflow: hidden;
+    }
+    .cta-section::before {
+      content: 'VIGILANT';
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      font-family: var(--display); font-size: 200px; letter-spacing: 0.1em;
+      color: rgba(232,25,26,0.025); white-space: nowrap; pointer-events: none;
+      user-select: none;
+    }
+    .cta-inner {
+      max-width: 1280px; margin: 0 auto;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 40px; position: relative; z-index: 1; flex-wrap: wrap;
+    }
+    .cta-text h2 { font-family: var(--display); font-size: clamp(32px, 4vw, 52px); line-height: 1; margin-bottom: 12px; }
+    .cta-text p { font-size: 15px; color: var(--muted); }
+    .cta-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+    .btn-store {
+      display: flex; align-items: center; gap: 10px;
+      background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12);
+      color: var(--text); text-decoration: none; padding: 12px 20px;
+      border-radius: 4px; transition: all 0.25s; min-width: 150px;
+    }
+    .btn-store:hover { background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.25); transform: translateY(-2px); }
+    .btn-store-icon { font-size: 24px; }
+    .btn-store-text small { font-size: 10px; color: var(--muted); display: block; font-family: var(--mono); letter-spacing: 0.05em; text-transform: uppercase; }
+    .btn-store-text strong { font-size: 15px; display: block; }
+
+    /* ── FOOTER ── */
+    footer {
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+      padding: 64px 24px 32px;
+    }
+    .footer-inner { max-width: 1280px; margin: 0 auto; }
+    .footer-grid {
+      display: grid; grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 48px; margin-bottom: 48px;
+    }
+    .footer-brand-logo {
+      height: 40px; margin-bottom: 16px;
+      filter: drop-shadow(0 0 8px var(--red-glow));
+      transition: transform 0.4s ease, filter 0.3s ease;
+      transform-style: preserve-3d;
+    }
+    .footer-brand-logo:hover {
+      transform: rotateY(20deg) rotateX(6deg) scale(1.1);
+      filter: drop-shadow(0 0 16px var(--red-glow));
+    }
+    .footer-desc { font-size: 13px; color: var(--muted); line-height: 1.7; margin-bottom: 20px; max-width: 260px; }
+    .footer-socials { display: flex; gap: 10px; }
+    .social-link {
+      width: 32px; height: 32px; border: 1px solid rgba(255,255,255,0.1);
+      border-radius: 2px; display: flex; align-items: center; justify-content: center;
+      color: var(--muted); text-decoration: none; font-size: 13px; transition: all 0.2s;
+    }
+    .social-link:hover { border-color: var(--red); color: var(--red); background: rgba(232,25,26,0.06); }
+    .footer-col-title {
+      font-family: var(--mono); font-size: 10px; letter-spacing: 0.2em;
+      text-transform: uppercase; color: var(--muted); margin-bottom: 20px;
+    }
+    .footer-links { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+    .footer-links a {
+      font-size: 13px; color: rgba(255,255,255,0.5); text-decoration: none;
+      transition: color 0.2s; display: flex; align-items: center; gap: 6px;
+    }
+    .footer-links a::before { content: '›'; color: var(--red); opacity: 0; transition: opacity 0.2s; }
+    .footer-links a:hover { color: var(--text); }
+    .footer-links a:hover::before { opacity: 1; }
+    .footer-bottom {
+      border-top: 1px solid var(--border); padding-top: 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      flex-wrap: wrap; gap: 12px;
+    }
+    .footer-copy {
+      font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: 0.1em;
+    }
+    .footer-status {
+      display: flex; align-items: center; gap: 8px;
+      font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 0.1em;
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #10b981; animation: pulse-dot 2s ease-in-out infinite; }
+    @keyframes pulse-dot { 0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0.4)} 50%{box-shadow:0 0 0 5px transparent} }
+
+    /* ── ANIMATIONS ── */
+    @keyframes fade-up {
+      from { opacity: 0; transform: translateY(24px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .reveal {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ── TICKER ── */
+    .ticker-wrap { overflow: hidden; background: var(--red); padding: 10px 0; position: relative; z-index: 2; }
+    .ticker { display: flex; width: max-content; animation: ticker 30s linear infinite; }
+    .ticker-item {
+      font-family: var(--mono); font-size: 11px; letter-spacing: 0.15em;
+      text-transform: uppercase; color: #000; padding: 0 40px; white-space: nowrap;
+    }
+    .ticker-sep { color: rgba(0,0,0,0.4); margin: 0 4px; }
+    @keyframes ticker { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+    /* ── MOBILE ── */
+    @media (max-width: 768px) {
+      .nav-links { display: none; }
+      .nav-cta { display: none; }
+      .hamburger { display: flex; }
+      .nav-links.open { display: flex; flex-direction: column; position: fixed; inset: 64px 0 0; background: var(--bg); padding: 24px; z-index: 200; }
+      .stat-bar-inner { grid-template-columns: repeat(2, 1fr); }
+      .report-grid { grid-template-columns: 1fr; gap: 40px; }
+      .form-row { grid-template-columns: 1fr; }
+      .features-grid { grid-template-columns: 1fr; }
+      .footer-grid { grid-template-columns: 1fr 1fr; gap: 32px; }
+      .cta-inner { flex-direction: column; text-align: center; }
+      .cta-buttons { justify-content: center; }
+    }
+    @media (max-width: 480px) {
+      .stat-bar-inner { grid-template-columns: 1fr 1fr; }
+      .footer-grid { grid-template-columns: 1fr; }
+    }
+
+    /* ── SCROLL BAR ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--red-dim); border-radius: 2px; }
+
+    /* ── LOADING ── */
+    .loading-dots::after {
+      content: '...';
+      animation: dots 1.2s steps(4,end) infinite;
+    }
+    @keyframes dots {
+      0%,20%{content:'.'} 40%{content:'..'} 60%,100%{content:'...'}
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TICKER -->
+  <div class="ticker-wrap" aria-hidden="true">
+    <div class="ticker">
+      <span class="ticker-item">Stay Alert <span class="ticker-sep">◈</span> Stay Safe</span>
+      <span class="ticker-item">Real-time community security alerts <span class="ticker-sep">◈</span> Krugersdorp</span>
+      <span class="ticker-item">Report incidents anonymously <span class="ticker-sep">◈</span> Protect your neighbourhood</span>
+      <span class="ticker-item">Community Watch Active <span class="ticker-sep">◈</span> Johannesburg · Pretoria · Cape Town</span>
+      <span class="ticker-item">Stay Alert <span class="ticker-sep">◈</span> Stay Safe</span>
+      <span class="ticker-item">Real-time community security alerts <span class="ticker-sep">◈</span> Krugersdorp</span>
+      <span class="ticker-item">Report incidents anonymously <span class="ticker-sep">◈</span> Protect your neighbourhood</span>
+      <span class="ticker-item">Community Watch Active <span class="ticker-sep">◈</span> Johannesburg · Pretoria · Cape Town</span>
+    </div>
+  </div>
+
+  <!-- NAV -->
+  <nav>
+    <div class="nav-inner">
+      <a href="#" class="nav-logo">
+        <img src="images/VIGILANTICON.png" alt="Vigilant icon" class="nav-logo-img">
+        <span class="nav-logo-text">VIGILANT</span>
+      </a>
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#" class="active">Home</a></li>
+        <li><a href="#alerts">Alerts</a></li>
+        <li><a href="#report">Report</a></li>
+        <li><a href="#features">Features</a></li>
+        <li><a href="#about">About</a></li>
+      </ul>
+      <button class="nav-cta" onclick="document.getElementById('report').scrollIntoView({behavior:'smooth'})">
+        ⬡ Report Incident
+      </button>
+      <button class="hamburger" id="hamburger" aria-label="Menu">
+        <span></span><span></span><span></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div id="vanta-bg"></div>
+    <div class="hero-content">
+      <p class="hero-eyebrow">◈ Community Security Network — South Africa</p>
+      <div class="hero-logo-wrap" title="Click to spin">
+        <img src="images/VIGIL.png" alt="Vigilant" class="hero-logo" id="heroLogo">
+      </div>
+      <h1 class="hero-title">
+        <span class="line-red">STAY</span><br>VIGILANT
+      </h1>
+      <p class="hero-subtitle">
+        Real-time security alerts powered by your community. Report crimes, track incidents, and protect your neighbourhood — together.
+      </p>
+      <div class="hero-buttons">
+        <a href="#alerts" class="btn-primary">⬡ View Live Alerts</a>
+        <a href="#report" class="btn-secondary">Report Incident →</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- STAT BAR -->
+  <div class="stat-bar">
+    <div class="stat-bar-inner">
+      <div class="stat-item">
+        <div class="stat-number" id="statAlerts">—</div>
+        <div class="stat-label">Active Alerts</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-number">24/7</div>
+        <div class="stat-label">Live Monitoring</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-number">ZA</div>
+        <div class="stat-label">Nationwide Coverage</div>
+      </div>
+      <div class="stat-item">
+        <div class="stat-number">0s</div>
+        <div class="stat-label">Response Time</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ALERTS -->
+  <section class="section alerts-section" id="alerts">
+    <div class="section-inner">
+      <div class="reveal">
+        <p class="section-tag">Live Feed</p>
+        <h2 class="section-title">RECENT ALERTS</h2>
+        <p class="section-subtitle">Community-reported incidents updated in real-time. Stay informed about your area.</p>
+      </div>
+      <div class="alerts-grid" id="alerts-container">
+        <div class="alerts-empty">
+          <span class="loading-dots">Connecting to feed</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- REPORT -->
+  <section class="section report-section" id="report">
+    <div class="section-inner">
+      <div class="reveal">
+        <p class="section-tag">Community Action</p>
+        <h2 class="section-title">REPORT AN INCIDENT</h2>
+        <p class="section-subtitle">Submit an alert to protect your community. Reports are reviewed and published within minutes.</p>
+      </div>
+      <div class="report-grid">
+        <div class="report-info reveal">
+          <p>Every report matters. Your anonymous submission helps your neighbours stay safe and gives law enforcement better intelligence.</p>
+          <div class="report-step">
+            <div class="step-num">01</div>
+            <div><div class="step-title">Fill in the details</div><div class="step-text">Describe what happened, where, and when.</div></div>
+          </div>
+          <div class="report-step">
+            <div class="step-num">02</div>
+            <div><div class="step-title">Submit anonymously</div><div class="step-text">No account needed. Your identity stays private.</div></div>
+          </div>
+          <div class="report-step">
+            <div class="step-num">03</div>
+            <div><div class="step-title">Alert goes live</div><div class="step-text">Your report is reviewed and published to the feed.</div></div>
+          </div>
+        </div>
+        <div class="reveal">
+          <div class="report-form" id="reportForm">
+            <div class="form-group">
+              <label class="form-label">Incident type</label>
+              <select class="form-select" id="alertType">
+                <option value="">Select type...</option>
+                <option value="Robbery">Robbery</option>
+                <option value="Vehicle Theft">Vehicle Theft</option>
+                <option value="Home Invasion">Home Invasion</option>
+                <option value="Suspicious Activity">Suspicious Activity</option>
+                <option value="Assault">Assault</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label class="form-label">Location</label>
+                <input type="text" class="form-input" id="location" placeholder="e.g. Krugersdorp CBD">
+              </div>
+              <div class="form-group">
+                <label class="form-label">Reporter (optional)</label>
+                <input type="text" class="form-input" id="reporter" placeholder="Anonymous">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Description</label>
+              <textarea class="form-textarea" id="description" placeholder="Describe what you saw or experienced..."></textarea>
+            </div>
+            <div id="formStatus" class="form-status"></div>
+            <button class="btn-submit" id="submitBtn" onclick="submitReport()">
+              <span>▶ Submit Alert</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <section class="section features-section" id="features">
+    <div class="section-inner">
+      <div class="reveal">
+        <p class="section-tag">Platform</p>
+        <h2 class="section-title">HOW IT WORKS</h2>
+        <p class="section-subtitle">Everything your community needs to stay safe, in one place.</p>
+      </div>
+      <div class="features-grid">
+        <div class="feature-card reveal">
+          <span class="feature-num">01</span>
+          <span class="feature-icon">🔔</span>
+          <h3 class="feature-name">Instant Alerts</h3>
+          <p class="feature-desc">Get immediate push notifications about criminal activity in your vicinity the moment a report goes live.</p>
+        </div>
+        <div class="feature-card reveal">
+          <span class="feature-num">02</span>
+          <span class="feature-icon">🗺️</span>
+          <h3 class="feature-name">Real-Time Map</h3>
+          <p class="feature-desc">Interactive crime map showing live incident locations. See exactly where threats are occurring in your area.</p>
+        </div>
+        <div class="feature-card reveal">
+          <span class="feature-num">03</span>
+          <span class="feature-icon">👁️</span>
+          <h3 class="feature-name">Community Watch</h3>
+          <p class="feature-desc">Join a network of vigilant neighbours who report and verify incidents collectively across South Africa.</p>
+        </div>
+        <div class="feature-card reveal">
+          <span class="feature-num">04</span>
+          <span class="feature-icon">✅</span>
+          <h3 class="feature-name">Verified Reports</h3>
+          <p class="feature-desc">Our moderation team verifies all reports to prevent false alarms and ensure accurate, trustworthy information.</p>
+        </div>
+        <div class="feature-card reveal">
+          <span class="feature-num">05</span>
+          <span class="feature-icon">💬</span>
+          <h3 class="feature-name">Live Chat</h3>
+          <p class="feature-desc">Communicate with neighbours during emergencies to coordinate safety measures in real time.</p>
+        </div>
+        <div class="feature-card reveal">
+          <span class="feature-num">06</span>
+          <span class="feature-icon">📊</span>
+          <h3 class="feature-name">Crime Trends</h3>
+          <p class="feature-desc">Access analytics about crime patterns in your area. Stay informed and prepared with data-driven intelligence.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+  
+  <!-- Map Section --!>
+  <section class="section map-section" id="map">
+    <div class="section-inner">
+
+        <div class="reveal">
+            <p class="section-tag">Safety Intelligence</p>
+            <h2 class="section-title">LIVE SAFETY MAP</h2>
+            <p class="section-subtitle">
+                View incidents reported by your community in real time.
+            </p>
+        </div>
+
+        <div id="crimeMap"></div>
+
+    </div>
+  </section>
+   
+   <!-- About Section --!>
+  <section class="section about-section" id="about">
+    <div class="section-inner">
+
+        <p class="section-tag">About VigilantEyes</p>
+
+        <h2 class="section-title">
+            COMMUNITY SAFETY REIMAGINED
+        </h2>
+
+        <p class="section-subtitle">
+            VigilantEyes is a community-driven safety platform built to
+            help South Africans stay informed, connected, and protected.
+        </p>
+
+        <div class="about-content">
+
+            <p>
+                VigilantEyes allows citizens to report incidents,
+                receive real-time alerts, monitor local crime trends,
+                and collaborate with neighbours through a centralized
+                safety network.
+            </p>
+
+            <p>
+                Our mission is to empower communities with accurate,
+                real-time information that helps prevent crime,
+                improve emergency awareness, and strengthen
+                neighbourhood security.
+            </p>
+
+            <p>
+                Through technology, transparency, and community
+                participation, VigilantEyes aims to become South
+                Africa's most trusted public safety platform.
+            </p>
+
+        </div>
+
+    </div>
+</section>
+
+  <!-- Contact Section --!>
+  <section class="section contact-section" id="contact">
+
+  <div class="section-inner">
+
+    <p class="section-tag">Get in Touch/A re Tshwaraneng</p>
+    <h2 class="section-title">CONTACT VIGILANTEYES</h2>
+
+    <p class="section-subtitle">
+      Connect with us for support, partnerships, or safety reporting issues.
+    </p>
+
+    <div class="contact-links">
+
+      <a href="https://instagram.com/vigil_anteyes" target="_blank" class="contact-btn">
+        📸 Instagram
+      </a>
+
+      <a href="mailto:Skosanab20@icloud.com" class="contact-btn">
+        📧 Email Us
+      </a>
+
+    </div>
+
+  </div>
+
+</section>
+
+  <!-- CTA -->
+  <section class="cta-section" id="about">
+    <div class="cta-inner">
+      <div class="cta-text reveal">
+        <h2>PROTECT YOUR<br><span style="color:var(--red)">COMMUNITY</span></h2>
+        <p>Download the Vigilant app and stay one step ahead.</p>
+      </div>
+      <div class="cta-buttons reveal">
+        <a href="#" class="btn-store">
+          <span class="btn-store-icon">🍎</span>
+          <span class="btn-store-text"><small>Download on the</small><strong>App Store</strong></span>
+        </a>
+        <a href="#" class="btn-store">
+          <span class="btn-store-icon">▶</span>
+          <span class="btn-store-text"><small>Get it on</small><strong>Google Play</strong></span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-inner">
+      <div class="footer-grid">
+        <div>
+          <img src="images/VIGILANTICON.png" alt="Vigilant" class="footer-brand-logo">
+          <p class="footer-desc">Keeping South African communities safe through real-time security alerts and neighbourhood watch networks.</p>
+          <div class="footer-socials">
+            <a href="#" class="social-link" aria-label="Facebook">f</a>
+            <a href="#" class="social-link" aria-label="Twitter">𝕏</a>
+            <a href="https://instagram.com/vigil_anteyes" target="_blank">INSTAGRAM</a>
+          </div>
+        </div>
+        <div>
+          <h4 class="footer-col-title">Solutions</h4>
+          <ul class="footer-links">
+            <li><a href="#">For Residents</a></li>
+            <li><a href="#">For Business</a></li>
+            <li><a href="#">For Schools</a></li>
+            <li><a href="#">For Municipalities</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title">Company</h4>
+          <ul class="footer-links">
+            <li><a href="#">About</a></li>
+            <li><a href="#">Blog</a></li>
+            <li><a href="#">Careers</a></li>
+            <li><a href="mailto:Skosanab20@icloud.com">CONTACT</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4 class="footer-col-title">Legal</h4>
+          <ul class="footer-links">
+            <li><a href="#">Privacy Policy</a></li>
+            <li><a href="#">Terms of Service</a></li>
+            <li><a href="#">Security</a></li>
+            <li><a href="#">Documentation</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p class="footer-copy">© 2026 Vigilant — Buhle Skosana. All rights reserved.</p>
+        <div class="footer-status">
+          <span class="status-dot"></span>
+          <span>ALL SYSTEMS OPERATIONAL</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- SCRIPTS -->
+  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.134.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vanta@latest/dist/vanta.net.min.js"></script>
+  <script>
+    const API = "https://vigilanteyes-backend.onrender.com";
+
+    // ── VANTA ──
+    try {
+      VANTA.NET({
+        el: "#vanta-bg",
+        mouseControls: true, touchControls: true, gyroControls: true,
+        minHeight: 200, minWidth: 200, scale: 1, scaleMobile: 1,
+        color: 0xe8191a, backgroundColor: 0x050505,
+        points: 10, maxDistance: 22, spacing: 18
+      });
+    } catch(e) { document.getElementById('vanta-bg').style.background = '#050505'; }
+
+    // ── HAMBURGER ──
+    document.getElementById('hamburger').onclick = () => {
+      document.getElementById('navLinks').classList.toggle('open');
+    };
+
+    // ── HERO LOGO CLICK SPIN ──
+    const heroLogo = document.getElementById('heroLogo');
+    heroLogo.addEventListener('click', () => {
+      heroLogo.style.animation = 'none';
+      heroLogo.style.transition = 'transform 0.8s cubic-bezier(0.34,1.56,0.64,1)';
+      heroLogo.style.transform = 'rotateY(720deg) scale(1.15)';
+      setTimeout(() => {
+        heroLogo.style.transition = '';
+        heroLogo.style.transform = '';
+        heroLogo.style.animation = 'logo-float 6s ease-in-out infinite, logo-pulse 3s ease-in-out infinite';
+      }, 900);
+    });
+
+    // ── MOUSE PARALLAX ON HERO LOGO ──
+    document.addEventListener('mousemove', (e) => {
+      const rx = (e.clientY / window.innerHeight - 0.5) * 20;
+      const ry = (e.clientX / window.innerWidth - 0.5) * 20;
+      heroLogo.style.setProperty('--rx', rx + 'deg');
+      heroLogo.style.setProperty('--ry', ry + 'deg');
+    });
+
+    // ── SCROLL REVEAL ──
+    const reveals = document.querySelectorAll('.reveal');
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e, i) => {
+        if (e.isIntersecting) {
+          setTimeout(() => e.target.classList.add('visible'), i * 80);
+        }
+      });
+    }, { threshold: 0.12 });
+    reveals.forEach(el => observer.observe(el));
+
+    // ── LOAD ALERTS ── // 
+    async function loadAlerts() {
+      const container = document.getElementById('alerts-container');
+      try {
+        const res = await fetch(API + '/api/alerts');
+        if (!res.ok) throw new Error('Server error');
+        const alerts = await res.json();
+
+        document.getElementById('statAlerts').textContent = alerts.length;
+
+        if (!alerts.length) {
+          container.innerHTML = '<div class="alerts-empty">No active alerts at this time</div>';
+          return;
+        }
+
+        container.innerHTML = alerts.slice(0, 6).map(a => {
+          const typeLC = (a.type || '').toLowerCase();
+          const badge = typeLC.includes('robbery') || typeLC.includes('assault') || typeLC.includes('invasion')
+            ? 'badge-red' : typeLC.includes('vehicle') ? 'badge-orange' : 'badge-yellow';
+          const timeStr = a.timestamp ? new Date(a.time).toLocaleTimeString('en-ZA', {hour:'2-digit', minute:'2-digit'}) : '—';
+          return `
+            <div class="alert-card">
+              <div class="alert-card-header">
+                <span class="alert-type-badge ${badge}">${a.type || 'Unknown'}</span>
+                <span class="alert-time">${timeStr}</span>
+              </div>
+              <div class="alert-card-body">
+                <p class="alert-description">${a.description || 'No description provided.'}</p>
+                <div class="alert-meta">
+                  <span class="alert-location">${a.location || 'Unknown location'}</span>
+                  <span class="alert-reporter">${a.reporter || 'Anonymous'}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch(err) {
+        document.getElementById('statAlerts').textContent = '—';
+        container.innerHTML = '<div class="alerts-empty">Backend offline — start Flask to see live alerts</div>';
+      }
+    }
+	const map = L.map('crimeMap').setView([-26.2041, 28.0473], 10);
+
+    L.tileLayer(
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    {
+        maxZoom: 19
+    }
+    ).addTo(map);
+
+    // ── SUBMIT REPORT ── 
+    async function submitReport() {
+	  alert("Submit button clicked!");
+      const btn = document.getElementById('submitBtn');
+      const status = document.getElementById('formStatus');
+      const alertType = document.getElementById('alertType').value;
+      const description = document.getElementById('description').value;
+      const location = document.getElementById('location').value;
+      const reporter = document.getElementById('reporter').value || 'Anonymous';
+
+      if (!alertType || !description || !location) {
+        status.className = 'form-status error';
+        status.textContent = '⚠ Please fill in incident type, location, and description.';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.innerHTML = '<span class="loading-dots">Submitting</span>';
+      status.className = 'form-status';
+      status.textContent = '';
+
+      try {
+        const res = await fetch(API + '/api/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ alert_type: alertType, description: description, location: location, reporter: reporter })
+        });
+        if (!res.ok) throw new Error();
+        status.className = 'form-status success';
+        status.textContent = '✓ Alert submitted successfully. Thank you for keeping your community safe.';
+        document.getElementById('alertType').value = '';
+        document.getElementById('description').value = '';
+        document.getElementById('location').value = '';
+        document.getElementById('reporter').value = '';
+        loadAlerts();
+      } catch(err) {
+        status.className = 'form-status error';
+        status.textContent = '✗ Could not reach server. Make sure your Flask backend is running.';
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>▶ Submit Alert</span>';
+      }
+    }
+
+    // ── INIT ──
+    loadAlerts();
+    setInterval(loadAlerts, 30000);
+  </script>
+
+</body>
+</html>
